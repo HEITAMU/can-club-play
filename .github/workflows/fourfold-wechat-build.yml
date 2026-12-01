@@ -1,0 +1,113 @@
+name: Fourfold WeChat DevTools package
+
+on:
+  push:
+    branches:
+      - build/fourfold-wechat-v0.8.40
+    paths:
+      - 'fourfold/cocos/**'
+      - 'fourfold/tests/core.test.mjs'
+      - 'fourfold/tests/turn-motion.test.mjs'
+      - '.github/workflows/fourfold-wechat-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-wechat:
+    name: Build with Cocos Creator 3.8.8
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify shared puzzle rules and 1.2-second motion
+        working-directory: fourfold
+        run: node --test tests/core.test.mjs tests/turn-motion.test.mjs
+
+      - name: Download Cocos Creator 3.8.8
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'CocosCreator-3.8.8-win.zip'
+          $install = Join-Path $env:RUNNER_TEMP 'CocosCreator-3.8.8'
+          $url = 'https://download.cocos.com/CocosCreator/v3.8.8/CocosCreator-v3.8.8-win-121518.zip'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath $install -Force
+          $creator = Get-ChildItem -LiteralPath $install -Filter 'CocosCreator.exe' -File -Recurse | Select-Object -First 1
+          if (-not $creator) { throw 'CocosCreator.exe was not found in the 3.8.8 archive.' }
+          "COCOS_CREATOR_EXE=$($creator.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Using $($creator.FullName)"
+
+      - name: Build actual WeChat Mini Game project
+        shell: pwsh
+        run: |
+          $project = Join-Path $env:GITHUB_WORKSPACE 'fourfold/cocos'
+          $appid = 'wx6ac3f5090a6b99c5'
+          $options = "platform=wechatgame;appid=$appid;orientation=portrait;buildOpenDataContextTemplate=true;debug=true"
+          & $env:COCOS_CREATOR_EXE --project $project --build $options
+          $exitCode = $LASTEXITCODE
+          if ($exitCode -notin @(0, 36)) { throw "Cocos Creator build failed with exit code $exitCode." }
+
+      - name: Verify WeChat package and install custom open data context
+        shell: pwsh
+        run: |
+          $project = Join-Path $env:GITHUB_WORKSPACE 'fourfold/cocos'
+          $out = Join-Path $project 'build/wechatgame'
+          if (-not (Test-Path (Join-Path $out 'project.config.json'))) { throw 'Missing project.config.json.' }
+          if (-not (Test-Path (Join-Path $out 'game.json'))) { throw 'Missing game.json.' }
+          $config = Get-Content (Join-Path $out 'project.config.json') -Raw | ConvertFrom-Json
+          if ($config.compileType -ne 'game') { throw "Unexpected compileType: $($config.compileType)" }
+          if ($config.appid -ne 'wx6ac3f5090a6b99c5') { throw "Unexpected build AppID: $($config.appid)" }
+          $context = Join-Path $out 'openDataContext'
+          New-Item -ItemType Directory -Path $context -Force | Out-Null
+          Copy-Item -LiteralPath (Join-Path $project 'build-templates/wechatgame/openDataContext/index.js') -Destination (Join-Path $context 'index.js') -Force
+          if (-not (Test-Path (Join-Path $context 'index.js'))) { throw 'Missing custom openDataContext/index.js.' }
+          $game = Get-Content (Join-Path $out 'game.json') -Raw | ConvertFrom-Json
+          $files = Get-ChildItem -LiteralPath $out -File -Recurse
+          $bytes = ($files | Measure-Object -Property Length -Sum).Sum
+          if ($bytes -le 0) { throw 'WeChat package is empty.' }
+          $report = [ordered]@{
+            version = '0.8.40'
+            creator = '3.8.8'
+            appid = $config.appid
+            compileType = $config.compileType
+            orientation = $game.deviceOrientation
+            fileCount = $files.Count
+            totalBytes = $bytes
+            openDataContext = (Test-Path (Join-Path $context 'index.js'))
+            turnDurationMs = 1200
+            hintMode = 'free'
+            rewardedAdUnitId = ''
+          }
+          $report | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out 'BUILD-REPORT.json') -Encoding utf8
+          @'
+          星图有点乱 · 微信小游戏开发包 0.8.40
+
+          导入方式：
+          1. 解压本 ZIP。
+          2. 打开微信开发者工具，选择「小游戏」→「导入项目」。
+          3. 项目目录选择本文件夹（包含 project.config.json 和 game.json）。
+          4. 本包使用 Cocos Creator 示例 AppID wx6ac3f5090a6b99c5，仅用于本地开发预览；正式提交前请在 project.config.json 中替换为你自己的小游戏 AppID。
+          5. 已包含自定义 openDataContext 好友榜模板。好友关系链、分享及真机音频仍须在微信开发者工具和真机环境验收。
+
+          构建信息：
+          Cocos Creator 3.8.8；旋转 1200ms；免费提示模式；广告位 ID 留空。
+          '@ | Set-Content (Join-Path $out 'README-微信开发者工具导入.txt') -Encoding utf8
+          Compress-Archive -Path (Join-Path $out '*') -DestinationPath (Join-Path $env:GITHUB_WORKSPACE 'fourfold-wechat-v0.8.40.zip') -CompressionLevel Optimal -Force
+          Write-Host "WeChat package: $bytes bytes across $($files.Count) files."
+
+      - name: Upload directly importable WeChat DevTools package
+        uses: actions/upload-artifact@v4
+        with:
+          name: fourfold-wechat-v0.8.40
+          path: fourfold-wechat-v0.8.40.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
