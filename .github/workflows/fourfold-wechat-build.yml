@@ -50,10 +50,32 @@ jobs:
         run: |
           $project = Join-Path $env:GITHUB_WORKSPACE 'fourfold/cocos'
           $appid = 'wx6ac3f5090a6b99c5'
-          $options = "platform=wechatgame;appid=$appid;orientation=portrait;buildOpenDataContextTemplate=true;debug=true"
-          & $env:COCOS_CREATOR_EXE --project $project --build $options
-          $exitCode = $LASTEXITCODE
-          if ($exitCode -notin @(0, 36)) { throw "Cocos Creator build failed with exit code $exitCode." }
+          $out = Join-Path $project 'build/wechatgame'
+          $log = Join-Path $env:RUNNER_TEMP 'fourfold-cocos-build.log'
+          $options = "platform=wechatgame;appid=$appid;orientation=portrait;buildOpenDataContextTemplate=true;debug=true;logDest=$log"
+          $process = Start-Process -FilePath $env:COCOS_CREATOR_EXE -ArgumentList @('--project', $project, '--build', $options) -PassThru
+          $deadline = (Get-Date).AddMinutes(25)
+          $built = $false
+          while ((Get-Date) -lt $deadline) {
+            $config = Join-Path $out 'project.config.json'
+            $game = Join-Path $out 'game.json'
+            if ((Test-Path $config) -and (Test-Path $game)) {
+              $files = Get-ChildItem -LiteralPath $out -File -Recurse -ErrorAction SilentlyContinue
+              $total = ($files | Measure-Object -Property Length -Sum).Sum
+              if ($files.Count -gt 5 -and $total -gt 100000) { $built = $true; break }
+            }
+            Start-Sleep -Seconds 5
+          }
+          if (-not $built) {
+            Write-Host "Creator launcher PID: $($process.Id)"
+            Get-Process -Name 'CocosCreator' -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,StartTime
+            if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 120 }
+            $creatorLogs = Join-Path $env:USERPROFILE '.CocosCreator/logs'
+            if (Test-Path $creatorLogs) {
+              Get-ChildItem -LiteralPath $creatorLogs -File | Sort-Object LastWriteTime -Descending | Select-Object -First 3 | ForEach-Object { Write-Host "---- $($_.FullName)"; Get-Content $_.FullName -Tail 80 }
+            }
+            throw 'Cocos Creator did not produce a complete WeChat package within 25 minutes.'
+          }
 
       - name: Verify WeChat package and install custom open data context
         shell: pwsh
