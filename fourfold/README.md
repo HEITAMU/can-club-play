@@ -6,7 +6,13 @@
 
 ## 试玩
 
-[打开公开试玩](https://heitamu.github.io/can-club-play/fourfold/?v=0.8.39)，直接用手机或电脑浏览器开玩。建议手机竖屏。键盘 `1–4` 旋转四个位置、空格切换旋转方向、R 重开。本地静态预览可使用 `python3 -m http.server 8000`。
+[打开公开试玩](https://heitamu.github.io/can-club-play/fourfold/?v=0.8.40)，直接用手机或电脑浏览器开玩。建议手机竖屏。键盘 `1–4` 旋转四个位置、空格切换旋转方向、R 重开。本地静态预览可使用 `python3 -m http.server 8000`。
+
+## 0.8.40 微信小游戏构建基线与 1.2 秒旋转
+
+- 按当前窗口最后确认的手感，网页与 Cocos 共用旋转时长固定为 1200ms（120ms 聚焦、960ms 换位、120ms 落位）；覆盖主分支 0.8.39 中遗留的 600ms 时长，避免开发者工具包与本窗口确认不一致。
+- Cocos Creator 3.8.8 工程补齐最小项目设置，并提供可重复的微信小游戏构建流程；构建产物必须包含 `game.json`、`project.config.json` 和自定义 `openDataContext/index.js` 才可交付。
+- 构建默认使用 Cocos 官方示例 AppID `wx6ac3f5090a6b99c5`，仅用于开发者工具预览；正式提交前替换为自己的 AppID。广告 ID 仍为空，免费提示模式不变。
 
 ## 0.8.39 更名与主页艺术字
 
