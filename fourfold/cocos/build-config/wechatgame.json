@@ -1,0 +1,22 @@
+{
+  "name": "星图有点乱",
+  "platform": "wechatgame",
+  "buildPath": "project://build",
+  "outputName": "wechatgame",
+  "debug": true,
+  "md5Cache": false,
+  "startScene": "dc602eb9-8311-4a2f-8ecf-830ba2b8996b",
+  "scenes": [
+    {
+      "url": "db://assets/scenes/Main.scene",
+      "uuid": "dc602eb9-8311-4a2f-8ecf-830ba2b8996b"
+    }
+  ],
+  "packages": {
+    "wechatgame": {
+      "appid": "wx6ac3f5090a6b99c5",
+      "orientation": "portrait",
+      "buildOpenDataContextTemplate": true
+    }
+  }
+}
